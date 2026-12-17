@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<policyconfig>
+  <vendor>LarpLinux</vendor>
+  <action id="org.larplinux.install">
+    <description>Install LarpLinux on an empty disk</description>
+    <message>Allow the LarpLinux installer to configure a blank disk</message>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>no</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/local/lib/larplinux/live/install</annotate>
+  </action>
+</policyconfig>

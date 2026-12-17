@@ -1,0 +1,7 @@
+polkit.addRule(function(action, subject) {
+    if (action.id === "org.larplinux.install" &&
+        action.lookup("program") === "/usr/local/lib/larplinux/live/install" &&
+        subject.user === "larp" && subject.active && subject.local) {
+        return polkit.Result.YES;
+    }
+});

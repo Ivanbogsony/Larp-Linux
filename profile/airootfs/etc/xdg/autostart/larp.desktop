@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=LarpLinux
+Exec=/usr/local/bin/larp --session
+OnlyShowIn=XFCE;
+Terminal=false

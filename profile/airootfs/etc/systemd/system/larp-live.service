@@ -1,0 +1,14 @@
+[Unit]
+Description=LarpLinux temporary graphical session
+ConditionKernelCommandLine=larp.live=1
+ConditionPathIsMountPoint=/run/archiso/airootfs
+Before=lightdm.service
+After=local-fs.target systemd-sysusers.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/lib/larplinux/live/start
+RemainAfterExit=yes
+
+[Install]
+WantedBy=graphical.target

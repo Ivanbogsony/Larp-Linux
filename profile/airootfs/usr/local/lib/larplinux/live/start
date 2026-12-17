@@ -1,0 +1,17 @@
+#!/usr/bin/bash
+# Only the disposable tmpfs overlay receives this account and these privileges.
+set -euo pipefail
+test -f /run/archiso/airootfs/usr/local/share/larplinux/ready
+install -d /run/udev/rules.d
+printf 'SUBSYSTEM=="block", ENV{UDISKS_AUTO}="0"\n' > /run/udev/rules.d/99-larp-live.rules
+udevadm control --reload
+getent group autologin >/dev/null || groupadd --system autologin
+if ! id larp >/dev/null 2>&1; then
+    useradd --create-home --groups autologin --shell /bin/bash --comment LarpLinux larp
+fi
+printf '[Seat:*]\nautologin-user=larp\nautologin-user-timeout=0\nautologin-session=xfce\n' > /etc/lightdm/lightdm.conf.d/90-live.conf
+install -Dm0644 /usr/local/lib/larplinux/live/installer.policy /usr/share/polkit-1/actions/org.larplinux.install.policy
+install -Dm0644 /usr/local/lib/larplinux/live/installer.rules /etc/polkit-1/rules.d/20-larp-installer.rules
+# A passwordless locked live user could never unlock the screen.
+install -d -o larp -g larp /home/larp/.config/autostart
+printf '[Desktop Entry]\nType=Application\nName=Live\nHidden=true\n' > /home/larp/.config/autostart/xfce4-screensaver.desktop

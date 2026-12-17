@@ -1,0 +1,7 @@
+NAME="LarpLinux"
+PRETTY_NAME="LarpLinux"
+ID=larplinux
+ID_LIKE=arch
+BUILD_ID=rolling
+ANSI_COLOR="1;92"
+VENDOR_NAME="Иван Бог Сони"

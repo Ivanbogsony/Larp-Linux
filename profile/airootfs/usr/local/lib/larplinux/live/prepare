@@ -1,0 +1,29 @@
+#!/usr/bin/bash
+# Called once by pacman in the new image, before mkarchiso compresses it.
+set -euo pipefail
+export LC_ALL=C
+cd /usr/local/lib/larplinux/live
+install -m 0644 pacman.conf /etc/pacman.conf
+install -m 0644 mirrorlist /etc/pacman.d/mirrorlist
+install -m 0644 nftables.conf /etc/nftables.conf
+# The filesystem package supplies a symlink to /usr/lib/os-release.
+rm -f -- /etc/os-release
+install -m 0644 os-release /etc/os-release
+printf 'larp-live\n' > /etc/hostname
+printf 'en_US.UTF-8 UTF-8\nru_RU.UTF-8 UTF-8\n' > /etc/locale.gen
+locale-gen
+ln -sfn /usr/share/zoneinfo/Europe/Moscow /etc/localtime
+passwd -l root
+# Mounts, users, networks and credentials of the builder must never be shipped.
+: > /etc/machine-id
+rm -f -- /var/lib/systemd/random-seed /var/lib/systemd/credential.secret
+[[ -z "$(find /etc/pacman.d/gnupg -type f -print -quit 2>/dev/null || true)" ]]
+systemctl enable lightdm.service NetworkManager.service nftables.service larp-live.service systemd-timesyncd.service
+systemctl mask sshd.service sshd.socket
+systemctl set-default graphical.target
+install -m 0644 greeter.conf /etc/lightdm/lightdm-gtk-greeter.conf
+test -s /boot/vmlinuz-linux-cachyos
+test -s /boot/initramfs-linux-cachyos.img
+rm -f -- /etc/pacman.d/hooks/zz-larplinux.hook
+install -d /usr/local/share/larplinux
+printf 'LarpLinux\n' > /usr/local/share/larplinux/ready

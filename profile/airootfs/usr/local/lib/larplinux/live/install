@@ -1,0 +1,20 @@
+#!/usr/bin/python -I
+"""The only executable authorized via pkexec. No path, option or command arguments."""
+import os
+import resource
+import sys
+
+if os.geteuid() != 0 or len(sys.argv) != 1:
+    raise SystemExit(2)
+caller = os.environ.get("PKEXEC_UID")
+os.environ.clear()
+os.environ.update(PATH="/usr/bin", HOME="/root", LANG="C.UTF-8", LC_ALL="C.UTF-8")
+os.chdir("/")
+os.umask(0o022)
+resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+sys.dont_write_bytecode = True
+sys.path[:0] = ["/usr/local/lib/larplinux/live", "/usr/local/lib/larplinux"]
+
+from engine import main
+
+raise SystemExit(main(caller))

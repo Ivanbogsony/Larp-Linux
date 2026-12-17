@@ -1,0 +1,9 @@
+[Trigger]
+Operation = Install
+Type = Package
+Target = linux-cachyos
+
+[Action]
+Description = Preparing LarpLinux...
+When = PostTransaction
+Exec = /usr/local/lib/larplinux/live/prepare
