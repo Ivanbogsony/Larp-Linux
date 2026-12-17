@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Fail closed on sensitive files, surprising build inputs and common secret formats."""
 import argparse
+import hashlib
 from pathlib import Path
 import os
 import re
@@ -12,9 +13,10 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(ROOT / "profile/airootfs/usr/local/lib/larplinux"))
-from catalog import MOVIES, PICTURES, TOPICS
+from catalog import MOVIES, PICTURES, TOPICS, matching_header
 
 MIB = 1024**2
+OUTPUT = re.compile(r"larplinux-[0-9]{4}\.[0-9]{2}\.[0-9]{2}-x86_64\.iso(?:\.sha256|\.packages\.txt)?")
 BAD_COMPONENTS = {".ssh", ".gnupg", ".aws", ".azure", ".kube", ".docker", ".pki",
                   "private-keys-v1.d", "openpgp-revocs.d", "gnupg", ".secrets", ".password-store"}
 BAD_NAME = re.compile(
@@ -92,6 +94,30 @@ def regular_files(base):
             yield path, rel
 
 
+def check_image(image):
+    """Validate a prior build stored in out/. The Linux build also inspects its contents."""
+    digest_file = image.with_name(image.name + ".sha256")
+    packages = image.with_name(image.name + ".packages.txt")
+    for path in (digest_file, packages):
+        require(not path.is_symlink() and path.is_file() and path.stat().st_size <= MIB,
+                f"Missing or invalid build metadata: {path.name}")
+    with image.open("rb") as stream:
+        stream.seek(16 * 2048)
+        pvd = stream.read(2048)
+        require(pvd.startswith(b"\x01CD001\x01") and pvd[40:45] == b"LARP_"
+                and pvd[574:702].rstrip() == b"LARPLINUX LIVE AND INSTALLER",
+                f"{image.name}: invalid LarpLinux ISO header")
+        require(int.from_bytes(pvd[80:84], "little") * 2048 == image.stat().st_size,
+                f"{image.name}: ISO length mismatch")
+        stream.seek(0)
+        digest = hashlib.file_digest(stream, "sha256").hexdigest()
+    require(digest_file.read_text(encoding="ascii").strip() == f"{digest}  {image.name}",
+            f"{image.name}: SHA-256 mismatch")
+    require(any(s.startswith("linux-cachyos ") for s in packages.read_text(encoding="utf-8").splitlines()),
+            f"{image.name}: unexpected package list")
+    print(f"OK: ISO header, size, manifest and SHA-256 for {image.name}")
+
+
 def raise_error(error):
     raise error
 
@@ -101,16 +127,7 @@ def media_type(path, rel):
     size = path.stat().st_size
     with path.open("rb") as stream:
         header = stream.read(32)
-    valid = {
-        ".png": header.startswith(b"\x89PNG\r\n\x1a\n"),
-        ".jpg": header.startswith(b"\xff\xd8\xff"),
-        ".jpeg": header.startswith(b"\xff\xd8\xff"),
-        ".webp": header.startswith(b"RIFF") and header[8:12] == b"WEBP",
-        ".mp4": header[4:8] == b"ftyp",
-        ".webm": header.startswith(b"\x1aE\xdf\xa3"),
-        ".mkv": header.startswith(b"\x1aE\xdf\xa3"),
-    }
-    require(ext in MOVIES | PICTURES and valid.get(ext), f"{rel}: unexpected media format")
+    require(ext in MOVIES | PICTURES and matching_header(ext, header), f"{rel}: unexpected media format")
     require(0 < size <= (24 if ext in PICTURES else 200) * MIB, f"{rel}: media too large")
     return size
 
@@ -172,9 +189,12 @@ def project(root, stage=None):
     actual = set()
     count = 0
     for path, rel in regular_files(root):
-        if rel.parts[0] == "out" and re.fullmatch(r"larplinux-[\d.]+-x86_64\.iso", rel.name):
-            # The complete ISO has its own structural check in verify-iso.sh.
-            continue
+        if rel.parts[0] == "out":
+            require(len(rel.parts) == 2 and OUTPUT.fullmatch(rel.name), f"{rel}: unexpected build output")
+            if rel.suffix == ".iso":
+                check_image(path)
+                continue
+            require(path.stat().st_size <= MIB, f"{rel}: invalid metadata")
         if rel.parts[0] == "profile":
             if "__pycache__" in rel.parts and rel.suffix == ".pyc":
                 check_file(path, rel)

@@ -13,6 +13,7 @@ airootfs/etc/skel/.config/xfce4/xfconf/xfce-perchannel-xml/xfwm4.xml
 airootfs/etc/skel/.config/xfce4/xfconf/xfce-perchannel-xml/xsettings.xml
 airootfs/etc/sysctl.d/60-larp.conf
 airootfs/etc/systemd/coredump.conf.d/30-larp.conf
+airootfs/etc/systemd/resolved.conf.d/60-larp.conf
 airootfs/etc/systemd/system/NetworkManager.service.d/10-larp.conf
 airootfs/etc/systemd/system/larp-live.service
 airootfs/etc/systemd/system/nftables.service.d/10-larp.conf
@@ -21,6 +22,7 @@ airootfs/etc/vconsole.conf
 airootfs/etc/xdg/autostart/larp.desktop
 airootfs/usr/local/bin/larp
 airootfs/usr/local/lib/larplinux/catalog.py
+airootfs/usr/local/lib/larplinux/checkup.py
 airootfs/usr/local/lib/larplinux/desktop.py
 airootfs/usr/local/lib/larplinux/hub.py
 airootfs/usr/local/lib/larplinux/live/engine.py
@@ -39,6 +41,7 @@ airootfs/usr/local/lib/larplinux/live/wizard.py
 airootfs/usr/local/lib/larplinux/storage.py
 airootfs/usr/local/lib/larplinux/widgets.py
 airootfs/usr/local/share/applications/larp.desktop
+airootfs/usr/local/share/larplinux/feed.conf
 efiboot/loader/entries/01-larp.conf
 efiboot/loader/entries/02-larp-safe.conf
 efiboot/loader/loader.conf

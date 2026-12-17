@@ -3,7 +3,7 @@ import json
 from pathlib import Path
 import subprocess
 
-from PySide6.QtCore import QProcess, Qt
+from PySide6.QtCore import QElapsedTimer, QProcess, QTimer, Qt
 from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QLineEdit, QProgressBar,
                                QStackedWidget, QWidget)
 from storage import INSTALLER, Refused, check_user, disks, select, validate
@@ -37,6 +37,10 @@ class Wizard(QStackedWidget):
         self.complete = False
         self.failure = ""
         self.payload = None
+        self.elapsed = QElapsedTimer()
+        self.clock = QTimer(self)
+        self.clock.setInterval(1000)
+        self.clock.timeout.connect(self.update_time)
         self.addWidget(scroll(self.disk_screen()))
         self.addWidget(scroll(self.user_screen()))
         self.addWidget(scroll(self.review_screen()))
@@ -60,8 +64,8 @@ class Wizard(QStackedWidget):
         page = QWidget()
         layout = box(page, gap=15, pad=(32, 24, 32, 22))
         layout.addLayout(header("Куда установить?", "01   /   03"))
-        layout.addWidget(label("Только пустой внутренний диск от 24 ГиБ. Установщик использует его целиком. "
-                               "Разделы с Windows и другими системами выбрать нельзя."))
+        layout.addWidget(label("Выбери пустой внутренний диск от 24 ГиБ. Установщик займёт его целиком. "
+                               "Диски с разделами недоступны для выбора."))
         self.disk_list = box(gap=9)
         layout.addLayout(self.disk_list)
         self.disk_note = label(name="warning")
@@ -213,7 +217,8 @@ class Wizard(QStackedWidget):
         content.addWidget(self.target)
         content.addWidget(self.summary)
         layout.addWidget(panel)
-        layout.addWidget(label("Весь выбранный диск будет перезаписан. Это действие нельзя отменить.", "warning"))
+        layout.addWidget(label("Данные на диске будут потеряны. Автопроверка может не распознать часть данных. "
+                               "Сверь модель и объём диска.", "warning"))
         self.consent = QCheckBox("Я проверил диск и разрешаю удалить всё его содержимое")
         self.consent.toggled.connect(self.armed)
         layout.addWidget(self.consent)
@@ -262,6 +267,10 @@ class Wizard(QStackedWidget):
         self.status.setText("Проверяю доступ к диску")
         self.hint.setText("Не выключай компьютер и не отключай носитель. Окно можно свернуть.")
         self.bar.setValue(0)
+        self.percent.setText("0%")
+        self.elapsed.start()
+        self.update_time()
+        self.clock.start()
         self.goto(3)
         self.process = QProcess(self)
         self.process.setStandardErrorFile(QProcess.nullDevice())
@@ -278,6 +287,11 @@ class Wizard(QStackedWidget):
         self.payload = None
         self.process.closeWriteChannel()
 
+    def update_time(self):
+        if self.elapsed.isValid():
+            minutes, seconds = divmod(self.elapsed.elapsed() // 1000, 60)
+            self.duration.setText(f"{minutes:02}:{seconds:02}")
+
     def read(self):
         while self.process.canReadLine():
             try:
@@ -287,6 +301,7 @@ class Wizard(QStackedWidget):
                     self.failure = line["message"]
                 elif percent <= 100:
                     self.bar.setValue(percent)
+                    self.percent.setText(f"{percent}%")
                     self.status.setText(line["message"])
                     self.complete = percent == 100
             except (KeyError, ValueError, TypeError):
@@ -298,6 +313,8 @@ class Wizard(QStackedWidget):
             self.finished(1)
 
     def finished(self, code, *_):
+        self.clock.stop()
+        self.update_time()
         self.payload = None
         self.read()
         self.running = False
@@ -320,10 +337,18 @@ class Wizard(QStackedWidget):
         page = QWidget()
         layout = box(page, pad=(42, 34, 42, 34))
         layout.addStretch()
+        row = box(row=True)
         self.result_title = label(name="title")
-        layout.addWidget(self.result_title)
+        self.duration = label(name="meta", wrap=False)
+        row.addWidget(self.result_title, 1)
+        row.addWidget(self.duration)
+        layout.addLayout(row)
+        row = box(row=True)
         self.status = label()
-        layout.addWidget(self.status)
+        self.percent = label("0%", "success", wrap=False)
+        row.addWidget(self.status, 1)
+        row.addWidget(self.percent)
+        layout.addLayout(row)
         self.bar = QProgressBar()
         self.bar.setRange(0, 100)
         self.bar.setTextVisible(False)

@@ -19,7 +19,10 @@ passwd -l root
 rm -f -- /var/lib/systemd/random-seed /var/lib/systemd/credential.secret
 [[ -z "$(find /etc/pacman.d/gnupg -type f -print -quit 2>/dev/null || true)" ]]
 systemctl enable lightdm.service NetworkManager.service nftables.service larp-live.service systemd-timesyncd.service
-systemctl mask sshd.service sshd.socket
+systemctl mask sshd.service sshd.socket sshd@.service sshdgenkeys.service
+# systemd can also create separate socket units for local VMs and containers.
+install -d -m 0755 /etc/systemd/system-generators
+ln -sfn /dev/null /etc/systemd/system-generators/systemd-ssh-generator
 systemctl set-default graphical.target
 install -m 0644 greeter.conf /etc/lightdm/lightdm-gtk-greeter.conf
 test -s /boot/vmlinuz-linux-cachyos

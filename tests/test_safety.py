@@ -77,6 +77,27 @@ class Safeguards(unittest.TestCase):
                                ("mmcblk1", "mmcblk1p2"), ("sdaa", "sdaa2")):
             self.assertEqual(replace(self.disk, name=name).part(2), "/dev/" + expected)
 
+    def test_only_a_short_serial_suffix_is_displayed(self):
+        disk = storage.classify(row(serial="Private-123456", model="Foo\nBar"), 4, False)
+        self.assertIn("Foo Bar", disk.description)
+        self.assertIn("…123456", disk.description)
+        self.assertNotIn("Private", disk.description)
+        self.assertNotIn("123456", disk.identity)
+
+    def test_probe_refuses_short_reads_or_data_between_signatures(self):
+        size = storage.MIN_SIZE
+        mib = 1024**2
+        zero = bytes(mib)
+        with patch.object(engine.os, "pread", create=True, return_value=zero) as read:
+            engine.check_samples(1, size)
+            offsets = {call.args[2] for call in read.call_args_list}
+            self.assertTrue({0, mib, 1025 * mib, size // 2, size - mib} <= offsets)
+        for data in (b"", zero[:-1] + b"Y"):
+            with patch.object(engine.os, "pread", create=True,
+                              side_effect=lambda fd, n, off: data if off == size // 2 else zero):
+                with self.assertRaises(storage.Refused):
+                    engine.check_samples(1, size)
+
     def test_hot_swap_and_exact_confirmation(self):
         for changes in (dict(sequence=18), dict(devno="254:1"), dict(size=storage.MIN_SIZE * 2),
                         dict(reason="busy"), dict(name="vdb")):
@@ -167,13 +188,22 @@ class Safeguards(unittest.TestCase):
                 self.assertEqual(opts, "root=UUID=root-id")
 
     def test_rsync_only_uses_the_unmodified_tree(self):
-        with patch.object(engine, "run") as called:
+        with patch.object(engine, "run_copy") as called:
             engine.copy_root(Path("/virtual-test"))
         args = called.call_args.args
         self.assertEqual(args[-2], "/run/archiso/airootfs/")
         self.assertIn("--exclude=/etc/pacman.d/gnupg", args)
         self.assertIn("--exclude=/usr/local/lib/larplinux/live", args)
         self.assertIn("--exclude=/etc/mkinitcpio.conf.d/90-larp-live.conf", args)
+
+    def test_copy_reports_monotonic_counters_without_raw_output(self):
+        lines = ["file.tmp", "  15 0% 1MB/s", "  25 0% 1MB/s", "  1,073,741,824  50% 1MB/s",
+                 "  42  27% stall", "  100 130% bad", "  2,147,483,648 100% file.tmp"]
+        with patch.object(engine, "report") as reports:
+            engine.copy_progress(lines)
+        self.assertEqual([c.args[0] for c in reports.call_args_list], [30, 42, 54])
+        self.assertIn("1,00 ГиБ", reports.call_args_list[1].args[1])
+        self.assertNotIn("file.tmp", str(reports.call_args_list))
 
     def test_duplicate_and_oversized_input(self):
         with self.assertRaises(storage.Refused):

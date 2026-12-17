@@ -79,12 +79,16 @@ def classify(row, sequence, busy):
         reason = "Нужно не менее 24 ГиБ"
     else:
         reason = ""
-    model = " ".join((row.get("model") or "").split())[:52]
+    model = " ".join((row.get("model") or "").split())[:46]
+    model = "".join(c for c in model if c.isprintable() and c != "&")
+    suffix = re.sub(r"[^a-zA-Z0-9]", "", str(row.get("serial") or ""))[-6:]
+    if suffix:
+        model = f"{model or 'Диск'}   ·   S/N …{suffix}"
     return Disk(name, model, size, devno, sequence, reason)
 
 
 def disks():
-    fields = "NAME,PATH,TYPE,SIZE,RO,RM,TRAN,MODEL,MAJ:MIN,MOUNTPOINTS,FSTYPE,PTTYPE"
+    fields = "NAME,PATH,TYPE,SIZE,RO,RM,TRAN,MODEL,SERIAL,MAJ:MIN,MOUNTPOINTS,FSTYPE,PTTYPE"
     data = subprocess.run(
         ["/usr/bin/lsblk", "--json", "--tree", "--bytes", "--output", fields],
         check=True, capture_output=True, timeout=15, encoding="utf-8", errors="replace")

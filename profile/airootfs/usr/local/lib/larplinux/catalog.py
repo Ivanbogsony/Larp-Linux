@@ -1,6 +1,7 @@
 """Offline LarpLinux library. File names double as stable import directories."""
 from pathlib import Path
 import os
+import random
 
 # (directory, display name, accent, original short captions)
 TOPICS = {
@@ -44,10 +45,38 @@ TOPICS = {
 PICTURES = {".png", ".jpg", ".jpeg", ".webp"}
 MOVIES = {".mp4", ".webm", ".mkv"}
 SYSTEM = Path("/usr/local/share/larplinux/media")
+PLAYER = ("/usr/bin/mpv", "--no-config", "--load-scripts=no", "--ytdl=no",
+          "--access-references=no", "--load-unsafe-playlists=no", "--sub-auto=no",
+          "--audio-file-auto=no", "--autoload-files=no")
 
 
 def personal():
     return Path.home() / "LarpLinux"
+
+
+def matching_header(ext, header):
+    """Reject renamed playlists, HTML and scripts. This is not a full decoder."""
+    valid = {
+        ".png": header.startswith(b"\x89PNG\r\n\x1a\n"),
+        ".jpg": header.startswith(b"\xff\xd8\xff"),
+        ".jpeg": header.startswith(b"\xff\xd8\xff"),
+        ".webp": header.startswith(b"RIFF") and header[8:12] == b"WEBP",
+        ".mp4": header[4:8] == b"ftyp",
+        ".webm": header.startswith(b"\x1aE\xdf\xa3"),
+        ".mkv": header.startswith(b"\x1aE\xdf\xa3"),
+    }
+    return valid.get(ext.lower(), False)
+
+
+def readable(path):
+    try:
+        if (path.is_symlink() or path.parent.is_symlink() or path.name.startswith(".")
+                or path.suffix.lower() not in PICTURES | MOVIES or not path.is_file()):
+            return False
+        with path.open("rb") as stream:
+            return matching_header(path.suffix, stream.read(32))
+    except OSError:
+        return False
 
 
 def media(topic):
@@ -70,7 +99,27 @@ def media(topic):
 
 def launch_args(path):
     # No shell, external tracks, online video resolver or player plug-ins.
-    return ["/usr/bin/mpv", "--no-config", "--load-scripts=no", "--ytdl=no",
-            "--access-references=no", "--load-unsafe-playlists=no", "--sub-auto=no", "--audio-file-auto=no",
-            "--autoload-files=no", "--image-display-duration=inf", "--keep-open=yes",
-            "--", os.fspath(path.absolute())]
+    return [*PLAYER, "--image-display-duration=inf", "--keep-open=yes", "--", os.fspath(path.absolute())]
+
+
+def feed_args():
+    # Mix all locally available themes. Bound the argv size even for a huge collection.
+    pool = [p for topic in TOPICS for p in media(topic)]
+    random.shuffle(pool)
+    paths = []
+    length = 0
+    for path in pool:
+        if not readable(path):
+            continue
+        name = os.fspath(path.absolute())
+        length += len(os.fsencode(name)) + 1
+        if length > 96 * 1024:
+            break
+        paths.append(name)
+        if len(paths) == 256:
+            break
+    if not paths:
+        return []
+    return [*PLAYER, "--fullscreen", "--loop-playlist=inf", "--image-display-duration=6",
+            "--input-conf=/usr/local/share/larplinux/feed.conf", "--osd-playing-msg=↑ ↓   Лента     Esc   Выход",
+            "--", *paths]

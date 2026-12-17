@@ -37,7 +37,12 @@ BINARIES = ("sfdisk", "wipefs", "udevadm", "mkfs.fat", "mkfs.ext4", "cryptsetup"
 
 
 def report(percent, message):
-    print(json.dumps({"percent": percent, "message": message}, ensure_ascii=False), flush=True)
+    try:
+        print(json.dumps({"percent": percent, "message": message}, ensure_ascii=False), flush=True)
+    except BrokenPipeError:
+        # A lost graphical session must not stop a write halfway through.
+        with open(os.devnull, "w") as sink:
+            os.dup2(sink.fileno(), sys.stdout.fileno())
 
 
 def run(*arguments, data=b"", capture=False, timeout=600):
@@ -88,6 +93,18 @@ def verify_node(disk):
         raise Refused("Носитель изменился во время проверки. Установка остановлена.")
 
 
+def check_samples(fd, size):
+    # Sample the GPT, common partition starts and spaced regions in between. This
+    # deliberately rejects more disks, but cannot prove a whole disk is empty.
+    mib = 1024**2
+    zero = bytes(mib)
+    offsets = {0, mib, 1024 * mib, 1025 * mib, size - mib}
+    offsets.update(size * n // (8 * mib) * mib for n in range(1, 8))
+    for offset in sorted(offsets):
+        if os.pread(fd, mib, offset) != zero:
+            raise Refused("В проверенных областях диска есть данные. Выбери пустой диск.")
+
+
 def blank_only(disk):
     verify_node(disk)
     if run("blockdev", "--getro", disk.path, capture=True) != "0":
@@ -101,12 +118,9 @@ def blank_only(disk):
     ancestors = run("lsblk", "-srn", "-o", "NAME", live_dev, capture=True).splitlines()
     if not ancestors or disk.name in ancestors:
         raise Refused("Нельзя перезаписывать загрузочный носитель.")
-    # Also refuse stale unrecognised data near the disk label and backup GPT.
     fd = os.open(disk.path, os.O_RDONLY | os.O_EXCL | os.O_NOFOLLOW)
     try:
-        block = bytes(1024 * 1024)
-        if any(os.pread(fd, len(block), offset) != block for offset in (0, disk.size - len(block))):
-            raise Refused("В начале или конце диска есть данные. Нужен пустой диск.")
+        check_samples(fd, disk.size)
     finally:
         os.close(fd)
 
@@ -170,10 +184,50 @@ def create_volumes(disk, obj, cleanup):
     return esp, device, filesystem, options or "root=UUID=" + filesystem
 
 
+def copy_progress(lines):
+    """Translate only byte/percentage counters. Never forward filenames or stderr."""
+    previous = -1
+    for line in lines:
+        match = re.match(r"^\s*([0-9,]{1,24})\s+(\d{1,3})%\s", line, re.ASCII)
+        if not match:
+            continue
+        amount = match[1].replace(",", "")
+        percent = int(match[2])
+        if not amount or not previous < percent <= 100:
+            continue
+        previous = percent
+        copied = f"{int(amount) / 1024**3:.2f}".replace(".", ",")
+        report(30 + percent * 24 // 100, f"Копирую систему с ISO   ·   {copied} ГиБ   ·   {percent}% данных")
+
+
+def run_copy(*args):
+    def expired(*_):
+        raise TimeoutError
+
+    with subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                          stderr=subprocess.DEVNULL, text=True, encoding="ascii",
+                          errors="replace", start_new_session=True) as proc:
+        handler = signal.signal(signal.SIGALRM, expired)
+        try:
+            signal.alarm(5400)
+            copy_progress(proc.stdout)
+            code = proc.wait()
+        except TimeoutError:
+            with contextlib.suppress(ProcessLookupError):
+                os.killpg(proc.pid, signal.SIGKILL)
+            raise Refused("Время копирования истекло. Проверь носитель и диск.") from None
+        finally:
+            signal.alarm(0)
+            signal.signal(signal.SIGALRM, handler)
+    if code:
+        raise Refused(f"Ошибка копирования с ISO (rsync, код {code}).")
+
+
 def copy_root(target):
     exclusions = ["--exclude=/" + pattern for pattern in OMIT]
-    run("rsync", "-aHAXx", "--numeric-ids", *exclusions,
-        SOURCE.as_posix() + "/", target.as_posix() + "/", timeout=5400)
+    run_copy("rsync", "-aHAXx", "--numeric-ids", "--no-inc-recursive",
+             "--info=progress2,name0", "--outbuf=N", *exclusions,
+             SOURCE.as_posix() + "/", target.as_posix() + "/")
 
 
 def write(target, name, text, mode=0o644):
@@ -209,6 +263,7 @@ def configure(target, obj, filesystem, efi_uuid):
     # Use a new local trust database on each installation, not the builder's.
     report(62, "Создаю локальную связку ключей для pacman")
     chroot(target, "pacman-key", "--init", timeout=900)
+    report(68, "Импортирую открытые ключи Arch Linux и CachyOS")
     chroot(target, "pacman-key", "--populate", "archlinux", "cachyos", timeout=1800)
 
 

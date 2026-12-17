@@ -8,11 +8,12 @@ STYLE = """
 * { color: #ecf1ee; font-family: "Inter Variable", "Inter", "Segoe UI", "DejaVu Sans"; font-size: 14px; }
 QWidget#root, QScrollArea, QWidget#page { background: #101316; }
 QLabel { background: transparent; }
-QLabel#wordmark { font-size: 23px; font-weight: 850; letter-spacing: -1px; }
-QLabel#hero { font-size: 56px; font-weight: 830; letter-spacing: -2px; }
-QLabel#title { font-size: 28px; font-weight: 780; letter-spacing: -1px; }
+QLabel#wordmark { font-size: 23px; font-weight: 700; }
+QLabel#hero { font-size: 54px; font-weight: 700; }
+QLabel#title { font-size: 28px; font-weight: 700; }
 QLabel#mid { font-size: 18px; font-weight: 680; }
 QLabel#meme { font-size: 25px; font-weight: 670; }
+QLabel#feed { font-size: 36px; font-weight: 650; }
 QLabel#small { font-size: 12px; color: #adb6bb; }
 QLabel#body { font-size: 14px; color: #bec7ce; }
 QLabel#meta, QLabel#badge {
@@ -31,7 +32,7 @@ QPushButton, QLineEdit {
 QPushButton:hover { background-color: #32393f; }
 QPushButton:pressed { background-color: #15191b; }
 QPushButton:disabled { background-color: #1d2226; color: #697278; border-color: #2a3036; }
-QPushButton#primary { background-color: #bef461; color: #162009; border-color: #bef461; font-weight: 720; }
+QPushButton#primary { background-color: #bef461; color: #162009; border-color: #bef461; font-weight: 680; }
 QPushButton#primary:hover { background-color: #d3ff8c; }
 QPushButton#primary:pressed { background-color: #a0dc3a; }
 QPushButton#danger { color: #220e0b; background-color: #ff947b; border-color: #ff947b; }
@@ -53,9 +54,9 @@ QLineEdit { background: #161a1e; padding: 10px 12px; font-weight: 450; selection
 QLineEdit:focus, QPushButton:focus, QCheckBox:focus { border: 1px solid #bef461; }
 QPushButton#primary:focus, QPushButton#danger:focus { border: 1px solid #ffffff; }
 QCheckBox { spacing: 9px; font-weight: 550; border: 1px solid transparent; padding: 2px; }
-QCheckBox::indicator { width: 18px; height: 18px; }
-QCheckBox::indicator:unchecked { border-radius: 5px; background: #232a30; border: 1px solid #879292; }
-QCheckBox::indicator:checked { border-radius: 5px; background: #bef461; border: 4px solid #4d6926; }
+QCheckBox::indicator { width: 16px; height: 16px; border-radius: 6px; border: 3px solid #58636a; }
+QCheckBox::indicator:unchecked { background: #232a30; }
+QCheckBox::indicator:checked { background: #bef461; border-color: #4d6926; }
 QProgressBar { height: 7px; border-radius: 3px; border: none; background: #30363c; }
 QProgressBar::chunk { background: #bef461; border-radius: 3px; }
 QScrollBar:vertical { width: 9px; background: transparent; }
@@ -130,3 +131,4 @@ def forget(layout):
             item.widget().deleteLater()
         elif item.layout():
             forget(item.layout())
+            item.layout().deleteLater()

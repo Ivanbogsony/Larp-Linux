@@ -5,7 +5,7 @@ umask 022
 export LC_ALL=C.UTF-8
 export PATH=/usr/local/sbin:/usr/local/bin:/usr/bin
 unset CDPATH BASH_ENV ENV PYTHONHOME PYTHONPATH
-cd -- "$(dirname -- "$0")/.."
+cd -P -- "$(dirname -- "$0")/.."
 project=$PWD
 offline=
 if (($#)); then
@@ -18,9 +18,21 @@ if (($#)); then
 fi
 [[ $EUID == 0 && $(uname -m) == x86_64 && -e /etc/arch-release ]] ||
     { echo 'Build as root on a current Arch Linux x86_64 host.' >&2; exit 1; }
-for tool in mkarchiso python pacman-key gpg gpgconf curl bsdtar xorriso unsquashfs sha256sum; do
+for tool in mkarchiso python pacman-key gpg gpgconf curl bsdtar xorriso sha256sum lsinitcpio findmnt; do
     command -v "$tool" >/dev/null || { echo "Missing program: $tool" >&2; exit 1; }
 done
+export SOURCE_DATE_EPOCH="${SOURCE_DATE_EPOCH:-$(date +%s)}"
+[[ $SOURCE_DATE_EPOCH =~ ^[0-9]+$ ]] || { echo "Invalid SOURCE_DATE_EPOCH" >&2; exit 2; }
+dest=$project/out
+filename=larplinux-$(date -u --date="@$SOURCE_DATE_EPOCH" +%Y.%m.%d)-x86_64.iso
+check_output() {
+    [[ ! -L $dest && ( ! -e $dest || -d $dest ) ]] || { echo "Unsafe output directory" >&2; exit 1; }
+    for f in "$filename" "$filename.sha256" "$filename.packages.txt"; do
+        [[ ! -e "$dest/$f" && ! -L "$dest/$f" ]] ||
+            { echo "File exists: $dest/$f. Move it before rebuilding." >&2; exit 1; }
+    done
+}
+check_output
 python -IB tools/audit.py
 python -IB -m unittest discover -s tests
 base=$(realpath -e -- "${LARP_TMPDIR:-/var/tmp}")
@@ -59,8 +71,11 @@ config=$profile/pacman.conf
         if [[ -n $offline ]]; then
             echo "Server = file://$offline/$repo/"
         elif [[ $repo == cachyos ]]; then
-            echo 'Server = https://mirror.cachyos.org/repo/$arch/$repo'
-            echo 'Server = https://cdn77.cachyos.org/repo/$arch/$repo'
+            # pacman substitutes its own architecture and repository variables.
+            cat <<'CACHYOS'
+Server = https://mirror.cachyos.org/repo/$arch/$repo
+Server = https://cdn77.cachyos.org/repo/$arch/$repo
+CACHYOS
         else
             cat "$profile/airootfs/usr/local/lib/larplinux/live/mirrorlist"
         fi
@@ -71,13 +86,10 @@ mkarchiso -v -w "$scratch/work" -o "$scratch/out" "$profile"
 images=("$scratch/out/"*.iso)
 [[ ${#images[@]} == 1 && -s ${images[0]} ]]
 image=${images[0]}
+[[ ${image##*/} == "$filename" ]] || { echo "Unexpected ISO name" >&2; exit 1; }
 bash tools/verify-iso.sh "$image"
-dest=$project/out
-[[ ! -L "$dest" ]] || exit 1
+check_output
 mkdir -p -- "$dest"
-filename=${image##*/}
-[[ ! -e "$dest/$filename" && ! -L "$dest/$filename" ]] ||
-    { echo "File exists: $dest/$filename. Move the old build before rebuilding." >&2; exit 1; }
 (
     cd "$scratch/out"
     sha256sum -- "$filename" > "$filename.sha256"

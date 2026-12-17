@@ -40,4 +40,11 @@ mkdir "$tmp/root"
 mount -t squashfs -o ro,loop,noexec,nodev,nosuid "$root/larp/x86_64/airootfs.sfs" "$tmp/root"
 cmp -- "$root/larp/boot/x86_64/vmlinuz-linux-cachyos" "$tmp/root"/usr/lib/modules/*-cachyos/vmlinuz
 python -IB "$here/check_root.py" "$tmp/root"
+if [[ ${LARP_DEEP_CHECK:-0} == 1 ]]; then
+    mkdir "$tmp/ramfs"
+    (cd "$tmp/ramfs" && lsinitcpio --extract "$initramfs" >/dev/null)
+    python -IB "$here/deep_scan.py" "$tmp/ramfs"
+    python -IB "$here/deep_scan.py" "$tmp/iso"
+    python -IB "$here/deep_scan.py" "$tmp/root"
+fi
 printf 'OK: UEFI, CachyOS kernel, initramfs, package manifest and SquashFS\n'

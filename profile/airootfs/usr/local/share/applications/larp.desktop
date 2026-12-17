@@ -7,7 +7,18 @@ Comment[ru]=Установка, настройки и мемы
 Comment=Setup, settings and memes
 Exec=/usr/local/bin/larp
 Icon=applications-system
-Categories=System;Settings;
+Categories=System;
 Keywords=larp;install;мемы;установка;
 StartupNotify=true
 Terminal=false
+Actions=Collection;Feed;
+
+[Desktop Action Collection]
+Name=Collection
+Name[ru]=Коллекция
+Exec=/usr/local/bin/larp --library
+
+[Desktop Action Feed]
+Name=Play feed
+Name[ru]=Открыть ленту
+Exec=/usr/local/bin/larp --feed

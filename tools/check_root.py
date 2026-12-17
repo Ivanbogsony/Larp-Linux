@@ -57,6 +57,8 @@ def verify(root):
     require(read("usr/share/pacman/keyrings/cachyos-trusted").strip() ==
             "882DCFE48E2051D48E2562ABF3B607488DB35A47:4:", "unexpected CachyOS trust root")
     require(read("etc/nftables.conf").count("policy drop;") >= 2, "firewall is permissive")
+    resolver = read("etc/systemd/resolved.conf.d/60-larp.conf").splitlines()
+    require("LLMNR=no" in resolver and "MulticastDNS=no" in resolver, "multicast resolver enabled")
     system = root / "etc/systemd/system"
     for name in ("multi-user.target.wants/NetworkManager.service", "multi-user.target.wants/nftables.service",
                  "graphical.target.wants/larp-live.service", "display-manager.service"):
@@ -64,7 +66,8 @@ def verify(root):
         require(unit.is_symlink(), f"{name}: not enabled")
         if name == "display-manager.service":
             require(os.readlink(unit).endswith("/lightdm.service"), "unexpected display manager")
-    for name in ("sshd.service", "sshd.socket"):
+    for name in ("sshd.service", "sshd.socket", "sshd@.service", "sshdgenkeys.service",
+                 "../system-generators/systemd-ssh-generator"):
         unit = system / name
         require(unit.is_symlink() and os.readlink(unit) == "/dev/null", f"{name}: not masked")
     for name in ("usr/local/bin/larp", "usr/local/lib/larplinux/live/install",
